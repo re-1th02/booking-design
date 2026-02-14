@@ -7,6 +7,7 @@ A production-ready flight booking system API built with FastAPI and PostgreSQL.
 - **Flight Search**: Direct and indirect flights (up to 3-4 hops)
 - **Booking**: Atomic booking with inventory locking
 - **Payment Integration**: Payment tracking and status management
+- **Payment Checker Service**: Async sync of pending payments with PSP; on-demand verify and background check-all
 - **Admin API**: Flight ingestion and management
 - **High Performance**: Optimized for <100ms search latency (p90)
 
@@ -160,6 +161,41 @@ Content-Type: application/json
   ]
 }
 ```
+
+### Payment Checker Service
+
+The **payment checker service** keeps payment and booking status in sync with the PSP (Payment Service Provider):
+
+1. **Fetches pending payments** from the DB.
+2. **Polls the PSP** (async, concurrent) for current status and updates payment + booking (CONFIRMED/FAILED).
+3. **On-demand verify**: Any client can trigger a status refresh for one payment.
+
+**Verify payment status (fetch from PSP and update):**
+
+```bash
+POST /api/v1/payments/verify
+Content-Type: application/json
+
+{
+  "payment_id": "uuid",
+  "payment_reference": "psp-ref"
+}
+# Provide either payment_id or payment_reference.
+```
+
+**Run checker for all pending payments (admin):**
+
+```bash
+POST /api/v1/admin/payments/check?limit=500
+Authorization: Bearer <admin_token>
+```
+
+**Background run (fire-and-forget):** Use `PaymentChecker(db).go(batch_size=100)` to run `check_all_pending_payments` in the background (e.g. from a scheduler or async startup). It processes all pending payments in batches until none remain.
+
+**Dedicated container:** `docker compose up -d` starts the API and a `payment-checker` service that runs `python run_payment_checker.py` (asyncio loop + `PaymentChecker(...).go()` in a loop until SIGTERM). Set `DATABASE_URL` and optionally `PSP_STATUS_URL` / `PSP_API_KEY` in the container env.
+
+- **PSP client** (`gateways/psp_client.py`): Set `PSP_STATUS_URL` (and optionally `PSP_API_KEY`) in config to call the provider; otherwise returns PENDING (stub).
+- **Ingest** invalidates route search cache; it does not affect payment checker.
 
 ## Testing
 

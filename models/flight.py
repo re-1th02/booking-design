@@ -1,5 +1,5 @@
 """Flight model."""
-from sqlalchemy import Column, String, Integer, Time, Numeric, ForeignKey, Index
+from sqlalchemy import Column, String, Integer, Time, Numeric, ForeignKey, Index, Date
 from sqlalchemy.orm import relationship
 from database.connection import Base
 from models.base import BaseModel

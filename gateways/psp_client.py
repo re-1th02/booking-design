@@ -2,7 +2,8 @@
 import logging
 import uuid
 from typing import Optional
-
+import asyncio
+import random
 logger = logging.getLogger(__name__)
 
 
@@ -27,6 +28,7 @@ class PSPClient:
     def __init__(self, base_url: Optional[str] = None, api_key: Optional[str] = None):
         self.base_url = (base_url or "").rstrip("/")
         self.api_key = api_key or ""
+        self.cancelled_payments = set()
     
     async def create_payment(self, payment_details: dict) -> str:
         return {
@@ -34,29 +36,12 @@ class PSPClient:
         }
 
     async def fetch_status(self, payment_reference: str) -> PSPStatusResult:
-        """
-        Fetch current status for a payment from the PSP.
-        Returns status (PENDING, CONFIRMED, FAILED) and optional transaction_id.
-        """
-        if not self.base_url:
-            logger.debug("PSP stub: no PSP_STATUS_URL, returning PENDING for ref=%s", payment_reference)
-            return PSPStatusResult(status="PENDING")
-
-        try:
-            import httpx
-            url = f"{self.base_url}/status"
-            params = {"reference": payment_reference}
-            headers = {}
-            if self.api_key:
-                headers["Authorization"] = f"Bearer {self.api_key}"
-                headers["X-API-Key"] = self.api_key
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                r = await client.get(url, params=params, headers=headers or None)
-            r.raise_for_status()
-            data = r.json()
-            status = data.get("status", "PENDING")
-            txn_id = data.get("transaction_id")
-            return PSPStatusResult(status=status, transaction_id=txn_id)
-        except Exception as e:
-            logger.warning("PSP fetch_status failed for ref=%s: %s", payment_reference, e)
-            return PSPStatusResult(status="PENDING")
+        await asyncio.sleep(random.randint(1, 10))
+        return PSPStatusResult(status=random.choice(["CONFIRMED", "FAILED"]))
+    
+    async def cancel_payment(self, payment_reference: str) -> bool:
+        if payment_reference in self.cancelled_payments:
+            return True
+        self.cancelled_payments.add(payment_reference)
+        await asyncio.sleep(1)
+        return True

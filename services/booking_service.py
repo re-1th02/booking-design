@@ -8,6 +8,7 @@ from repositories.flight_repository import FlightRepository
 from repositories.booking_repository import BookingRepository
 from repositories.payment_repository import PaymentRepository
 from primitives.status import BookingStatus, PaymentStatus
+import asyncio
 from utils.errors import (
     InvalidRouteError,
     InsufficientSeatsError,
@@ -137,7 +138,17 @@ class BookingService:
             
             self.db.commit()
             logger.info("create_booking success booking_reference=%s", booking.booking_reference)
-            
+
+            # Add to Redis expiry window (10s block for expires_at) for worker to process
+            try:
+                from cache.redis_expiry_windows import RedisExpiryWindows
+                from config import settings
+                store = RedisExpiryWindows(redis_url=settings.REDIS_URL)
+                if store.is_available() and booking.expires_at:
+                    store.add_booking_to_window(str(booking.id), booking.expires_at)
+            except Exception as e:
+                logger.warning("Could not add booking to expiry window: %s", e)
+
             # Build response
             return {
                 'booking_id': str(booking.id),
@@ -168,6 +179,27 @@ class BookingService:
             logger.exception("create_booking failed: %s", e)
             raise
     
+    def update_booking_status(self, booking):
+        if booking.status != BookingStatus.PENDING:
+            return
+        payment = self.payment_repo.get_payment_by_booking_id(booking.id)
+        if payment:
+            if payment.status == PaymentStatus.CONFIRMED:
+                booking.status = BookingStatus.CONFIRMED
+                self.booking_repo.update_booking_status(booking.id, BookingStatus.CONFIRMED)
+                self.db.commit()
+            elif payment.status == PaymentStatus.FAILED:
+                booking.status = BookingStatus.FAILED
+                self.booking_repo.update_booking_status(booking.id, BookingStatus.FAILED)
+                self.db.commit()
+        if booking.expires_at < datetime.now(timezone.utc):
+            booking.status = BookingStatus.FAILED
+            self.booking_repo.update_booking_status(booking.id, BookingStatus.FAILED)
+            self.db.commit()
+            if payment:
+                asyncio.run(self.psp_client.cancel_payment(payment.payment_reference))
+        
+    
     def fetch_booking(
         self,
         booking_reference: str,
@@ -186,19 +218,9 @@ class BookingService:
             logger.warning("fetch_booking forbidden: ref=%s user_id=%s", booking_reference, user_id)
             raise ForbiddenError("Booking belongs to different user")
         
+        self.update_booking_status(booking)
         # Get payment
         payment = self.payment_repo.get_payment_by_booking_id(booking.id)
-        if booking.status == BookingStatus.PENDING and payment and payment.status == PaymentStatus.CONFIRMED:
-            booking.status = BookingStatus.CONFIRMED
-            self.booking_repo.update_booking_status(booking.id, BookingStatus.CONFIRMED)
-            self.db.commit()
-
-        # Check if expired
-        elif booking.status == BookingStatus.PENDING and booking.expires_at:
-            if booking.expires_at < datetime.now(timezone.utc):
-                booking.status = BookingStatus.FAILED
-                self.booking_repo.update_booking_status(booking.id, BookingStatus.FAILED)
-                self.db.commit()
 
         # Build response with full details
         segments_data = []

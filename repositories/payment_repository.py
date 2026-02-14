@@ -78,9 +78,9 @@ class PaymentRepository:
         """Get payment by primary key."""
         return self.db.query(Payment).filter(Payment.id == payment_id).first()
 
-    def get_pending_payments(self, limit: int = 100) -> List[Payment]:
+    def get_pending_payments(self, limit: Optional[int] = None) -> List[Payment]:
         """Fetch payments with status PENDING for checker/sync."""
         query = self.db.query(Payment).filter(Payment.status == PaymentStatus.PENDING)
-        if limit > 0:
+        if limit is not None:
             query = query.limit(limit)
         return query.all()

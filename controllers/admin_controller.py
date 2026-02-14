@@ -49,6 +49,11 @@ class AdminController:
 
         instances = request_data.get("instances", [])
         cost_per_seat = instances[0]["base_price_per_seat"] if instances else 0
+        flight_date = (
+            datetime.strptime(instances[0]["flight_date"], "%Y-%m-%d").date()
+            if instances
+            else date.today()
+        )
         flight = self.flight_repo.get_or_create_flight(
             flight_number=request_data["flight_number"],
             origin_city_code=origin_city.code,
@@ -87,7 +92,12 @@ class AdminController:
 
         logger.info("ingest_flight success flight_id=%s instances_created=%s", flight.id, len(created_instances))
         if self._route_cache and self._route_cache.is_available:
-            self._route_cache.invalidate()
+            instance_dates = [datetime.strptime(inst["flight_date"], "%Y-%m-%d").date() for inst in request_data["instances"]]
+            self._route_cache.invalidate_for_flight(
+                origin_code=origin_city.code,
+                dest_code=dest_city.code,
+                flight_dates=instance_dates,
+            )
         return {
             "flight_id": str(flight.id),
             "instances_created": len(created_instances),

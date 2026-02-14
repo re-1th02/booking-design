@@ -13,7 +13,7 @@ from services.payment_service import PaymentService
 logger = logging.getLogger(__name__)
 
 
-class PaymentCheckerService:
+class PaymentChecker:
     """
     1. Fetches pending payments from DB.
     2. Fetches their status from PSP regularly (async, concurrent when checking many).
@@ -43,7 +43,7 @@ class PaymentCheckerService:
         Returns the asyncio Task; caller can await it or ignore to run in background.
         """
         while True:
-            result = await self.check_all_pending_payments(batch_size=batch_size)
+            await self.check_all_pending_payments(batch_size=batch_size)
             await asyncio.sleep(1)
 
     async def check_all_pending_payments(self, batch_size: int = 100) -> dict:
@@ -56,7 +56,8 @@ class PaymentCheckerService:
         total_skipped = 0
         total_errors = 0
         batches = 0
-        pending = self.payment_repo.get_pending_payments(limit=0)
+        pending = self.payment_repo.get_pending_payments()
+        logger.info("check_all_pending_payments found %s pending payments", len(pending))    
         for batch in range(0, len(pending), batch_size):
             result = await self.check_pending_payments(pending=pending[batch:batch+batch_size])
             total_checked += result["checked"]

@@ -1,9 +1,12 @@
 """Flight routes. Delegate to FlightController."""
 from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from database.connection import get_db
+
+from api.dependencies import get_route_cache
 from controllers.flight_controller import FlightController
+from database.connection import get_db
 from schemas.flight_schemas import FlightSearchResponse
 from utils.errors import CityNotFoundError
 
@@ -19,10 +22,11 @@ def search_flights(
     max_hops: int = 3,
     sort_by: Literal["cheapest", "fastest"] = "cheapest",
     db: Session = Depends(get_db),
+    route_cache=Depends(get_route_cache),
 ):
     """Search flights between origin and destination (direct + indirect). sort_by: cheapest | fastest."""
     try:
-        controller = FlightController(db)
+        controller = FlightController(db, route_cache=route_cache)
         result = controller.search(
             origin=origin,
             destination=destination,

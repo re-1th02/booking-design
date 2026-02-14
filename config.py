@@ -8,13 +8,17 @@ class Settings(BaseSettings):
     
     # Database
     DATABASE_URL: str
-    
+    DB_POOL_SIZE: int = 20
+    DB_MAX_OVERFLOW: int = 30
+    DB_POOL_RECYCLE_SECONDS: int = 1800  # Recycle connections after 30 min (avoid stale)
+    DB_POOL_TIMEOUT_SECONDS: int = 30
+
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
     ROUTE_CACHE_TTL_SECONDS: int = 86400  # 24h for route search cache
     
-    # JWT
-    SECRET_KEY: str
+    # JWT (required only for app; workers like cache-refresh/payment-checker can use default)
+    SECRET_KEY: str = "change-me-in-production"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     

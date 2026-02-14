@@ -5,13 +5,15 @@ from sqlalchemy.orm import sessionmaker, Session
 from typing import Generator
 from config import settings
 
-# Create engine
+# Create engine (pool limits avoid TimeoutError under load / concurrent cache refresh)
 engine = create_engine(
     settings.DATABASE_URL,
-    pool_size=10,
-    max_overflow=20,
+    pool_size=settings.DB_POOL_SIZE,
+    max_overflow=settings.DB_MAX_OVERFLOW,
     pool_pre_ping=True,
-    echo=settings.ENVIRONMENT == "development"
+    pool_recycle=settings.DB_POOL_RECYCLE_SECONDS,
+    pool_timeout=settings.DB_POOL_TIMEOUT_SECONDS,
+    echo=settings.ENVIRONMENT == "development",
 )
 
 # Create session factory

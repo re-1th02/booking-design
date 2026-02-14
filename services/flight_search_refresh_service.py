@@ -20,7 +20,7 @@ class SearchSpec:
     max_hops: int = 3
 
 
-class CacheRefreshService:
+class FlightSearchRefreshService:
     """
     Refreshes (warms) the route search cache for given searches.
     Caches top 10 cheapest and top 10 fastest for each search.
@@ -40,6 +40,36 @@ class CacheRefreshService:
         self.batch_size = batch_size
         self.use_threads = use_threads
         self.max_workers = max_workers
+
+    def refresh_prioritized(
+        self,
+        limit_invalidated: int = 500,
+        limit_hot_stale: int = 200,
+    ) -> dict:
+        """
+        Refresh cache for prioritized specs from Redis: first invalidated (by flight ingest),
+        then published specs that are stale and most frequently accessed.
+        Returns {"refreshed": count, "errors": count, "skipped": count, "specs_fetched": count}.
+        """
+        if not self._route_cache.is_available:
+            return {"refreshed": 0, "errors": 0, "skipped": 0, "specs_fetched": 0}
+        specs_tuples = self._route_cache.get_refresh_specs(
+            limit_invalidated=limit_invalidated,
+            limit_hot_stale=limit_hot_stale,
+        )
+        specs = [
+            SearchSpec(
+                origin_code=o,
+                dest_code=d,
+                flight_date=fd,
+                num_seats=ns,
+                max_hops=mh,
+            )
+            for o, d, fd, ns, mh in specs_tuples
+        ]
+        result = self.refresh_searches(specs)
+        result["specs_fetched"] = len(specs)
+        return result
 
     def refresh_searches(self, searches: List[SearchSpec]) -> dict:
         """

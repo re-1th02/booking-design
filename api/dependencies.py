@@ -1,16 +1,40 @@
 """API dependencies."""
+import logging
+import uuid
+from typing import TYPE_CHECKING
+
 from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
-from database.connection import get_db
+
 from config import settings
-from utils.jwt import decode_access_token
-from repositories.user_repository import UserRepository
+from database.connection import get_db
 from models.user import User
-import logging
+from repositories.user_repository import UserRepository
+from utils.jwt import decode_access_token
+
+if TYPE_CHECKING:
+    from cache.redis_route_cache import RedisRouteCache
+    from services.flight_search_refresh_service import FlightSearchRefreshService
 
 logger = logging.getLogger(__name__)
 
-import uuid
+
+def get_route_cache() -> "RedisRouteCache":
+    """Redis route cache dependency (singleton per request)."""
+    from cache.redis_route_cache import RedisRouteCache
+    return RedisRouteCache(
+        redis_url=settings.REDIS_URL,
+        ttl_seconds=settings.ROUTE_CACHE_TTL_SECONDS,
+    )
+
+
+def get_cache_refresh_service(
+    db: Session = Depends(get_db),
+    route_cache: "RedisRouteCache" = Depends(get_route_cache),
+) -> "FlightSearchRefreshService":
+    """Cache refresh service dependency (default batch_size/workers)."""
+    from services.flight_search_refresh_service import FlightSearchRefreshService
+    return FlightSearchRefreshService(db=db, route_cache=route_cache)
 
 
 def get_current_user(
