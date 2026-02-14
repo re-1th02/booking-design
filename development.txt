@@ -1,0 +1,78 @@
+
+
+Design a flight booking system for an airline(Indigo)
+Scope:
+Domestic Flights
+Same day travel
+Search: Direct + Indirect Flights
+Booking: 
+Direct flights only
+No seat selection at the time of booking
+Only number of seats to be reserved
+Non-functional requirements
+10M DAU
+10 searches per user
+1K avg rps
+3k peak rps
+1 booking per user 
+100 avg rps
+300 peak rps
+Latency requirements of less than 100 ms (p90) for search and 200 ms (p90) for booking blocking seat and inventory)
+50 Airports. 60% directly connected. 1500 connections, 3 flights on average per connection, 4500 flights per day
+
+User
+Id
+username
+encrypted_info
+Name
+Details
+Flight
+Id: int
+Flight-id
+Number of seats
+Src
+Dest
+startTime
+endTime
+Cost_per_seat
+
+
+Travel
+Id
+# seats available
+
+
+startDate
+EndDate
+flightId
+Booking
+Id
+Userid
+TravelId
+# seats
+Total_amount
+Details
+Status: FAILED
+Payment
+Id
+BookingId
+Amount
+PaymentDetails
+status
+
+Row-locking: 
+Select * from Travel where id = “” On update
+
+
+UPDATE # seats available = # seats available - 
+
+Class Travel:
+	threading.LOCK
+
+Def book():
+	With lock:
+		# check
+		# update
+
+Search -> selects -> confirmtheseats -> Payment
+

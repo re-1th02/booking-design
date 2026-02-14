@@ -1,0 +1,65 @@
+%% Flight Booking System - Architecture
+%% Render: npx @mermaid-js/mermaid-cli mmdc -i architecture.mmd -o architecture.png
+
+flowchart TB
+    subgraph Client["Client Layer"]
+        Web["Web / Mobile"]
+        API_Client["API Client"]
+    end
+
+    subgraph Gateway["API Gateway"]
+        LB["Load Balancer"]
+    end
+
+    subgraph App["Application Layer"]
+        FastAPI["FastAPI App"]
+        Middleware["CORS / Timing / Error Handler"]
+        FastAPI --> Middleware
+    end
+
+    subgraph Routes["API Routes"]
+        Flight_Routes["/api/v1/flights"]
+        Booking_Routes["/api/v1/bookings"]
+        Admin_Routes["/api/v1/admin"]
+    end
+
+    subgraph Services["Service Layer"]
+        Search_Svc["FlightSearchService"]
+        Booking_Svc["BookingService"]
+        Payment_Svc["PaymentService"]
+    end
+
+    subgraph Repos["Repository Layer"]
+        Flight_Repo["FlightRepository"]
+        Booking_Repo["BookingRepository"]
+        Payment_Repo["PaymentRepository"]
+    end
+
+    subgraph Data["Data Layer"]
+        PG[(PostgreSQL)]
+        Redis[(Redis Cache)]
+    end
+
+    Web --> API_Client
+    API_Client --> LB
+    LB --> FastAPI
+    FastAPI --> Flight_Routes
+    FastAPI --> Booking_Routes
+    FastAPI --> Admin_Routes
+
+    Flight_Routes --> Search_Svc
+    Booking_Routes --> Booking_Svc
+    Booking_Routes --> Flight_Repo
+    Admin_Routes --> Flight_Repo
+
+    Search_Svc --> Flight_Repo
+    Booking_Svc --> Flight_Repo
+    Booking_Svc --> Booking_Repo
+    Booking_Svc --> Payment_Repo
+    Payment_Svc --> Payment_Repo
+    Payment_Svc --> Booking_Repo
+
+    Flight_Repo --> PG
+    Booking_Repo --> PG
+    Payment_Repo --> PG
+    Search_Svc -.->|optional| Redis

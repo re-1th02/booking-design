@@ -1,0 +1,94 @@
+%% Flight Booking System - UML (Entities & Relationships)
+%% Render: npx @mermaid-js/mermaid-cli mmdc -i uml.mmd -o uml.png
+
+erDiagram
+    City ||--o{ Flight : "origin"
+    City ||--o{ Flight : "destination"
+    Flight ||--o{ FlightInstance : "has"
+    FlightInstance ||--o{ BookingSegment : "in"
+    User ||--o{ Booking : "has"
+    Booking ||--o{ BookingSegment : "contains"
+    Booking ||--|| Payment : "has"
+
+    City {
+        uuid id PK
+        string code UK
+        string name
+        string timezone
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    Flight {
+        uuid id PK
+        string flight_number
+        string airline
+        uuid origin_city_id FK
+        uuid dest_city_id FK
+        time scheduled_departure_time
+        time scheduled_arrival_time
+        int duration_minutes
+        int total_seats
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    FlightInstance {
+        uuid id PK
+        uuid flight_id FK
+        date flight_date
+        timestamp departure_time
+        timestamp arrival_time
+        int seats_available
+        int seats_total
+        decimal base_price_per_seat
+        string status
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    User {
+        uuid id PK
+        string username UK
+        string email UK
+        string encrypted_password
+        string full_name
+        string phone
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    Booking {
+        uuid id PK
+        uuid user_id FK
+        string booking_reference UK
+        string status
+        decimal total_amount
+        int num_seats
+        timestamp expires_at
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    BookingSegment {
+        uuid id PK
+        uuid booking_id FK
+        uuid flight_instance_id FK
+        int segment_order
+        int num_seats
+        decimal price_per_seat
+        decimal subtotal
+        timestamp created_at
+    }
+
+    Payment {
+        uuid id PK
+        uuid booking_id FK
+        decimal amount
+        string payment_method
+        string payment_reference
+        string status
+        string transaction_id
+        timestamp created_at
+        timestamp updated_at
+    }

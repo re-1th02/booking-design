@@ -1,0 +1,32 @@
+%% Flight Booking System - Data Flow (Search & Book)
+%% Render: npx @mermaid-js/mermaid-cli mmdc -i data-flow.mmd -o data-flow.png
+
+flowchart LR
+    subgraph Search["Search Flow"]
+        S1[Client] -->|GET /flights/search| S2[Flight Controller]
+        S2 --> S3[FlightSearchService]
+        S3 --> S4[Validate params]
+        S4 --> S5[FlightRepository]
+        S5 -->|query| S6[(PostgreSQL)]
+        S6 --> S5
+        S5 -->|routes| S3
+        S3 -->|sort & return| S2
+        S2 -->|JSON routes| S1
+    end
+
+    subgraph Book["Booking Flow"]
+        B1[Client] -->|POST /bookings + Auth| B2[Booking Controller]
+        B2 --> B3[FlightRepository]
+        B3 -->|get instances| B4[(PostgreSQL)]
+        B2 --> B5[BookingService]
+        B5 --> B6[Lock instances]
+        B6 --> B4
+        B5 --> B7[BookingRepository]
+        B7 --> B4
+        B5 --> B8[PaymentRepository]
+        B8 --> B4
+        B5 --> B9[Decrement inventory]
+        B9 --> B4
+        B5 -->|booking + payment| B2
+        B2 -->|JSON booking| B1
+    end
