@@ -45,6 +45,7 @@ class PaymentService:
             transaction_id=transaction_id
         )
         
+        logger.info("Payment status updated: %s", success)
         if success and status_value == PaymentStatus.CONFIRMED.value:
             # Update booking status to CONFIRMED
             self.booking_repo.update_booking_status(
@@ -57,7 +58,16 @@ class PaymentService:
                 booking_id=payment.booking_id,
                 status=BookingStatus.FAILED
             )
-            # TODO: Release inventory (implement inventory release logic)
+            try:
+                logger.info("Adding booking to failed window: %s", str(payment.booking_id))
+                from cache.redis_expiry_windows import RedisExpiryWindows
+                from config import settings
+                store = RedisExpiryWindows(redis_url=settings.REDIS_URL)
+                logger.info("Redis expiry windows available: %s", store.is_available())
+                if store.is_available():
+                    store.add_booking_to_failed_window(str(payment.booking_id))
+            except Exception as e:
+                logger.warning("Could not add booking to failed window: %s", e)
         
         logger.info("process_payment_webhook ref=%s success=%s booking_id=%s", payment_reference, success, str(payment.booking_id) if payment else None)
         return success

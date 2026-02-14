@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from database.connection import get_db
 from schemas.payment_schemas import PaymentVerifyRequest
-from services.payment_checker_service import PaymentCheckerService
+from services.payment_checker import PaymentChecker
 
 router = APIRouter(prefix="/api/v1/payments", tags=["payments"])
 
@@ -19,7 +19,7 @@ async def verify_payment_status(
     Provide either payment_id or payment_reference.
     """
     try:
-        checker = PaymentCheckerService(db)
+        checker = PaymentChecker(db)
         result = await checker.verify_payment_status(
             payment_id=request.payment_id,
             payment_reference=request.payment_reference,

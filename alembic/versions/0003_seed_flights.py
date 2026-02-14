@@ -13,6 +13,7 @@ revision = "0003_seed_flights"
 down_revision = "0002_seed_sample_data"
 branch_labels = None
 depends_on = None
+import random
 
 # Routes (origin, dest) to create flights for
 ROUTES = [
@@ -48,8 +49,9 @@ ROUTES = [
 FLIGHTS_PER_ROUTE = 4
 DAYS_AHEAD = 21
 SEATS_TOTAL = 180
-BASE_PRICES = (3500, 4200, 5100, 6000, 7500)  # vary by flight
 
+def get_base_price() -> int:
+    return random.randint(3500, 7500)
 
 def upgrade() -> None:
     conn = op.get_bind()
@@ -68,7 +70,7 @@ def upgrade() -> None:
             if arr_m >= 60:
                 arr_h += 1
                 arr_m -= 60
-            cost = BASE_PRICES[f % len(BASE_PRICES)]
+            cost = get_base_price()
 
             r = conn.execute(
                 sa.text("""
@@ -104,9 +106,9 @@ def upgrade() -> None:
                 flight_date = today + timedelta(days=d)
                 dep_ts = f"{flight_date.isoformat()}T{dep_h:02d}:{dep_m:02d}:00+05:30"
                 arr_ts = f"{flight_date.isoformat()}T{arr_h:02d}:{arr_m:02d}:00+05:30"
-                seats_avail = SEATS_TOTAL - (d % 30)
-                if seats_avail < 10:
-                    seats_avail = 50
+                seats_avail = SEATS_TOTAL 
+                # if seats_avail < 10:
+                #     seats_avail = 50
 
                 conn.execute(
                     sa.text("""

@@ -14,14 +14,27 @@ services:
     volumes:
       - db_data:/var/lib/postgresql/data
 
+  redis:
+    image: redis:7-alpine
+    container_name: cred_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    # volumes:
+    #   - redis_data:/data
+    # optional: persist data
+    # command: redis-server --appendonly yes
+
   app:
     build: .
     container_name: cred_app
     # restart: unless-stopped
     depends_on:
       - db
+      - redis
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/flight_booking_db
+      REDIS_URL: redis://redis:6379/0
       SECRET_KEY: "change-me-in-production"
       ADMIN_TOKEN: "admin-token"
       ENVIRONMENT: "production"
@@ -34,6 +47,54 @@ services:
     command: >
       sh -c "alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
 
+  cache-refresh:
+    build: .
+    container_name: cred_cache_refresh
+    depends_on:
+      - db
+      - redis
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/flight_booking_db
+      REDIS_URL: redis://redis:6379/0
+      LOG_LEVEL: "INFO"
+      CACHE_REFRESH_INTERVAL_SECONDS: "60"
+      EXPIRY_PROCESSOR_INTERVAL_SECONDS: "10"
+      CACHE_REFRESH_LIMIT_INVALIDATED: "500"
+      CACHE_REFRESH_LIMIT_HOT_STALE: "200"
+    volumes:
+      - .:/app
+    command: ["python", "run_cache_refresh.py"]
+
+  expiry-processor:
+    build: .
+    container_name: cred_expiry_processor
+    depends_on:
+      - db
+      - redis
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/flight_booking_db
+      REDIS_URL: redis://redis:6379/0
+      LOG_LEVEL: "INFO"
+    volumes:
+      - .:/app
+    command: ["python", "run_expiry_processor.py"]
+
+  payment-checker:
+    build: .
+    container_name: cred_payment_checker
+    depends_on:
+      - db
+      - redis
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/flight_booking_db
+      REDIS_URL: redis://redis:6379/0
+      LOG_LEVEL: "INFO"
+      # Optional: PSP_STATUS_URL, PSP_API_KEY for real PSP status checks
+    volumes:
+      - .:/app
+    command: ["python", "run_payment_checker.py"]
+
 volumes:
   db_data:
+  redis_data:
 

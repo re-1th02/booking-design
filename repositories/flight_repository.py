@@ -1,12 +1,16 @@
 """Flight repository."""
 from sqlalchemy.orm import Session
-from sqlalchemy import and_
+from sqlalchemy import and_, func
 from typing import List, Optional, Dict, Callable
 from datetime import date, datetime, timedelta
+import uuid
+
+from models.booking import Booking
+from models.booking_segment import BookingSegment
 from models.city import City
 from models.flight import Flight
 from models.flight_instance import FlightInstance
-import uuid
+from primitives.status import BookingStatus
 
 
 class FlightRepository:
@@ -234,7 +238,35 @@ class FlightRepository:
         instance.updated_at = datetime.utcnow()
         self.db.commit()
         return True
-    
+
+    def lock_and_recalculate_seats(self, instance_id: uuid.UUID) -> bool:
+        """
+        Lock the flight instance row and recalculate seats_available from CONFIRMED bookings only.
+        seats_available = seats_total - SUM(segment.num_seats) for CONFIRMED bookings.
+        Returns True if updated, False if instance not found.
+        """
+        instance = self.db.query(FlightInstance).filter(
+            FlightInstance.id == instance_id
+        ).with_for_update().first()
+
+        if not instance:
+            return False
+
+        confirmed_seats = (
+            self.db.query(func.coalesce(func.sum(BookingSegment.num_seats), 0))
+            .join(Booking, BookingSegment.booking_id == Booking.id)
+            .filter(
+                BookingSegment.flight_instance_id == instance_id,
+                Booking.status == BookingStatus.CONFIRMED,
+            )
+            .scalar()
+        )
+        new_available = instance.seats_total - int(confirmed_seats)
+        instance.seats_available = max(0, min(new_available, instance.seats_total))
+        instance.updated_at = datetime.utcnow()
+        self.db.commit()
+        return True
+
     def get_flight_instance(self, instance_id: uuid.UUID) -> Optional[FlightInstance]:
         """Get flight instance by ID."""
         return self.db.query(FlightInstance).filter(

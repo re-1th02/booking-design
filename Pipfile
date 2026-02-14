@@ -19,6 +19,7 @@ redis = "==5.0.1"
 httpx = "==0.25.2"
 pytest = "*"
 locust = "*"
+python-multipart = "*"
 
 [dev-packages]
 pytest = "==7.4.3"

@@ -1,6 +1,11 @@
 """Flight controller: search."""
+from __future__ import annotations
+
 import logging
+from typing import Optional
+
 from sqlalchemy.orm import Session
+
 from services.flight_search_service import FlightSearchService
 
 logger = logging.getLogger(__name__)
@@ -9,9 +14,9 @@ logger = logging.getLogger(__name__)
 class FlightController:
     """Handles flight search operations."""
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, route_cache: Optional["RedisRouteCache"] = None):
         self.db = db
-        self.search_service = FlightSearchService(db)
+        self.search_service = FlightSearchService(db, route_cache=route_cache)
 
     def search(
         self,

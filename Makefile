@@ -13,7 +13,7 @@ help:
 image:
 	docker compose build
 
-# Start backend: PostgreSQL + FastAPI app (runs migrations then uvicorn)
+# Start backend: PostgreSQL + FastAPI app + payment-checker worker
 start-backend:
 	docker compose up -d
 
