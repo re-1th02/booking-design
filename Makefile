@@ -1,19 +1,24 @@
-.PHONY: image start-backend stop restart help api-test load-test load-test-full
+.PHONY: image start-backend start-dev-backend stop restart help api-test load-test load-test-full
 
 # Default target
 help:
 	@echo "Targets:"
-	@echo "  make image         - Build Docker image for the app"
-	@echo "  make start-backend - Start backend (DB + app via docker-compose)"
-	@echo "  make stop          - Stop and remove backend containers"
-	@echo "  make restart       - Stop, remove, then start (fresh containers, fresh logs)"
-	@echo "  make api-test      - Run API tests against running platform (API_BASE_URL, default localhost:8000)"
+	@echo "  make image             - Build Docker image for the app"
+	@echo "  make start-dev-backend - Start backend in foreground (DB + app + workers, logs in terminal)"
+	@echo "  make start-backend     - Start backend detached (DB + app + workers)"
+	@echo "  make stop              - Stop and remove backend containers"
+	@echo "  make restart           - Stop, remove, then start (fresh containers, fresh logs)"
+	@echo "  make api-test          - Run API tests against running platform (API_BASE_URL, default localhost:8000)"
 
 # Build the app Docker image
 image:
 	docker compose build
 
-# Start backend: PostgreSQL + FastAPI app + payment-checker worker
+# Start backend in foreground (dev: see logs)
+start-dev-backend:
+	docker compose up
+
+# Start backend detached: PostgreSQL + FastAPI app + workers
 start-backend:
 	docker compose up -d
 
@@ -25,7 +30,7 @@ stop:
 restart: stop
 	docker compose up -d
 
-# API tests against running platform (start backend first: make start-backend)
+# API tests against running platform (start backend first: make start-dev-backend or make start-backend)
 api-test:
 	pytest tests/platform/ -v -m platform
 

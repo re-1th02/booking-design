@@ -45,24 +45,26 @@ cred/
 
 ## Setup
 
-### 1. Install Dependencies
+### Quick start (Docker)
 
-**Using Pipenv (recommended):**
+```bash
+make image
+make start-dev-backend
+```
+
+API: `http://localhost:8000` — Docs: `http://localhost:8000/docs`
+
+### Local development (without Docker)
+
+**1. Install dependencies**
 
 ```bash
 pipenv install
 pipenv shell   # optional: activate the virtualenv
+# or: pip install -r requirements.txt
 ```
 
-**Or using pip:**
-
-```bash
-pip install -r requirements.txt
-```
-
-### 2. Configure Environment
-
-Copy `.env.example` to `.env` and update values:
+**2. Configure environment**
 
 ```bash
 cp .env.example .env
@@ -70,35 +72,22 @@ cp .env.example .env
 
 Update `.env` with your database credentials and secrets.
 
-### 3. Setup Database
-
-Create PostgreSQL database:
+**3. Setup database**
 
 ```sql
 CREATE DATABASE flight_booking_db;
 ```
 
-Run migrations (Alembic):
-
 ```bash
 alembic upgrade head
 ```
 
-### 4. Run Application
+**4. Run application**
 
 ```bash
 python main.py
+# or: uvicorn main:app --reload
 ```
-
-Or with uvicorn:
-
-```bash
-uvicorn main:app --reload
-```
-
-API will be available at `http://localhost:8000`
-
-API documentation: `http://localhost:8000/docs`
 
 ## API Endpoints
 
@@ -192,7 +181,7 @@ Authorization: Bearer <admin_token>
 
 **Background run (fire-and-forget):** Use `PaymentChecker(db).go(batch_size=100)` to run `check_all_pending_payments` in the background (e.g. from a scheduler or async startup). It processes all pending payments in batches until none remain.
 
-**Dedicated container:** `docker compose up -d` starts the API and a `payment-checker` service that runs `python run_payment_checker.py` (asyncio loop + `PaymentChecker(...).go()` in a loop until SIGTERM). Set `DATABASE_URL` and optionally `PSP_STATUS_URL` / `PSP_API_KEY` in the container env.
+**Dedicated container:** `make start-dev-backend` or `make start-backend` starts the API and a `payment-checker` service that runs `python run_payment_checker.py` (asyncio loop + `PaymentChecker(...).go()` in a loop until SIGTERM). Set `DATABASE_URL` and optionally `PSP_STATUS_URL` / `PSP_API_KEY` in the container env.
 
 - **PSP client** (`gateways/psp_client.py`): Set `PSP_STATUS_URL` (and optionally `PSP_API_KEY`) in config to call the provider; otherwise returns PENDING (stub).
 - **Ingest** invalidates route search cache; it does not affect payment checker.

@@ -63,10 +63,11 @@ uvicorn main:app --reload
 
 ### 6. Run with Docker
 
-Build and start the stack (app + PostgreSQL):
+Build image and start the stack (app + PostgreSQL + Redis + workers):
 
 ```bash
-docker-compose up --build
+make image
+make start-dev-backend
 ```
 
 The API will be available at `http://localhost:8000`.
