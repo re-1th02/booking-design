@@ -252,16 +252,16 @@ class FlightRepository:
         if not instance:
             return False
 
-        confirmed_seats = (
+        occupied_seats = (
             self.db.query(func.coalesce(func.sum(BookingSegment.num_seats), 0))
             .join(Booking, BookingSegment.booking_id == Booking.id)
             .filter(
                 BookingSegment.flight_instance_id == instance_id,
-                Booking.status == BookingStatus.CONFIRMED,
+                Booking.status.in_([BookingStatus.CONFIRMED, BookingStatus.PENDING]),
             )
             .scalar()
         )
-        new_available = instance.seats_total - int(confirmed_seats)
+        new_available = instance.seats_total - int(occupied_seats)
         instance.seats_available = max(0, min(new_available, instance.seats_total))
         instance.updated_at = datetime.utcnow()
         self.db.commit()

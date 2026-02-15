@@ -1,7 +1,7 @@
 """Unit tests for BookingService with mocked repositories."""
 import uuid
 from datetime import datetime, timezone, timedelta
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, patch, AsyncMock
 import pytest
 from utils.errors import InvalidRouteError, InsufficientSeatsError, BookingNotFoundError, ForbiddenError
 from services.booking_service import BookingService
@@ -287,3 +287,95 @@ class TestBookingServiceFetchBooking:
         assert result["payment"]["transaction_id"] == "TXN123"
         assert len(result["segments"]) == 1
         assert result["segments"][0]["flight_number"] == mock_flight.flight_number
+
+
+class TestBookingServiceUpdateBookingStatus:
+    def test_update_booking_status_no_op_when_not_pending(self, mock_db, mock_booking):
+        mock_booking.status = BookingStatus.CONFIRMED
+        mock_booking_repo = MagicMock()
+        mock_payment_repo = MagicMock()
+
+        with (
+            patch("services.booking_service.BookingRepository", return_value=mock_booking_repo),
+            patch("services.booking_service.PaymentRepository", return_value=mock_payment_repo),
+        ):
+            service = BookingService(mock_db)
+            service.update_booking_status(mock_booking)
+
+        mock_booking_repo.update_booking_status.assert_not_called()
+        mock_payment_repo.get_payment_by_booking_id.assert_not_called()
+
+    def test_update_booking_status_updates_to_confirmed_when_payment_confirmed(
+        self, mock_db, mock_booking
+    ):
+        mock_booking.status = BookingStatus.PENDING
+        mock_booking.expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
+        mock_payment = MagicMock()
+        mock_payment.status = PaymentStatus.CONFIRMED
+        mock_booking_repo = MagicMock()
+        mock_payment_repo = MagicMock()
+        mock_payment_repo.get_payment_by_booking_id.return_value = mock_payment
+
+        with (
+            patch("services.booking_service.BookingRepository", return_value=mock_booking_repo),
+            patch("services.booking_service.PaymentRepository", return_value=mock_payment_repo),
+        ):
+            service = BookingService(mock_db)
+            service.update_booking_status(mock_booking)
+
+        mock_booking_repo.update_booking_status.assert_called_with(
+            mock_booking.id, BookingStatus.CONFIRMED
+        )
+        assert mock_booking.status == BookingStatus.CONFIRMED
+        mock_db.commit.assert_called()
+
+    def test_update_booking_status_updates_to_failed_when_payment_failed(
+        self, mock_db, mock_booking
+    ):
+        mock_booking.status = BookingStatus.PENDING
+        mock_booking.expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
+        mock_payment = MagicMock()
+        mock_payment.status = PaymentStatus.FAILED
+        mock_booking_repo = MagicMock()
+        mock_payment_repo = MagicMock()
+        mock_payment_repo.get_payment_by_booking_id.return_value = mock_payment
+
+        with (
+            patch("services.booking_service.BookingRepository", return_value=mock_booking_repo),
+            patch("services.booking_service.PaymentRepository", return_value=mock_payment_repo),
+        ):
+            service = BookingService(mock_db)
+            service.update_booking_status(mock_booking)
+
+        mock_booking_repo.update_booking_status.assert_called_with(
+            mock_booking.id, BookingStatus.FAILED
+        )
+        assert mock_booking.status == BookingStatus.FAILED
+        mock_db.commit.assert_called()
+
+    def test_update_booking_status_updates_to_failed_when_expired_and_cancels_payment(
+        self, mock_db, mock_booking
+    ):
+        mock_booking.status = BookingStatus.PENDING
+        mock_booking.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        mock_payment = MagicMock()
+        mock_payment.status = PaymentStatus.PENDING
+        mock_payment.payment_reference = "psp-ref-123"
+        mock_booking_repo = MagicMock()
+        mock_payment_repo = MagicMock()
+        mock_payment_repo.get_payment_by_booking_id.return_value = mock_payment
+        mock_psp = MagicMock()
+        mock_psp.cancel_payment = AsyncMock(return_value=True)
+
+        with (
+            patch("services.booking_service.BookingRepository", return_value=mock_booking_repo),
+            patch("services.booking_service.PaymentRepository", return_value=mock_payment_repo),
+        ):
+            service = BookingService(mock_db, psp_client=mock_psp)
+            service.update_booking_status(mock_booking)
+
+        mock_booking_repo.update_booking_status.assert_called_with(
+            mock_booking.id, BookingStatus.FAILED
+        )
+        mock_db.commit.assert_called()
+        mock_psp.cancel_payment.assert_called_once_with("psp-ref-123")

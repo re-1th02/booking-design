@@ -25,12 +25,16 @@ class TestFlightSearchService:
             mock_city if c == "DEL" else (mock_city_bom if c == "BOM" else None)
         )
         mock_repo.search_routes.return_value = [mock_route]
+        # Cache miss so service hits the repo
+        mock_cache = MagicMock()
+        mock_cache.is_available = True
+        mock_cache.get_route_search.return_value = None
 
         with patch(
             "services.flight_search_service.FlightRepository",
             return_value=mock_repo,
         ):
-            service = FlightSearchService(mock_db)
+            service = FlightSearchService(mock_db, route_cache=mock_cache)
             result = service.search_flights(
                 origin="DEL",
                 destination="BOM",
@@ -134,12 +138,16 @@ class TestFlightSearchService:
         )
         # Repo returns already sorted (fastest first) when sort_by=fastest
         mock_repo.search_routes.return_value = [fast_expensive, slow_cheap]
+        # Cache miss so service hits the repo
+        mock_cache = MagicMock()
+        mock_cache.is_available = True
+        mock_cache.get_route_search.return_value = None
 
         with patch(
             "services.flight_search_service.FlightRepository",
             return_value=mock_repo,
         ):
-            service = FlightSearchService(mock_db)
+            service = FlightSearchService(mock_db, route_cache=mock_cache)
             result = service.search_flights(
                 origin="DEL",
                 destination="BOM",
