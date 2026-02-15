@@ -1,12 +1,11 @@
 """
-Process Redis expiry windows every 10 seconds: fetch all expired windows in range
-(latest minus lookback), update booking status to FAILED and recalculate seats.
-Processes a range of windows so no block is missed if one run takes longer than 10s.
+Expiry processor: process Redis expiry windows (10s buckets), mark expired PENDING
+bookings as FAILED and recalculate seats. Processes a range of windows so no block is missed.
 """
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -17,21 +16,34 @@ from repositories.flight_repository import FlightRepository
 logger = logging.getLogger(__name__)
 
 
-def _get_expiry_windows():
+def _get_expiry_windows() -> Optional[Any]:
+    """Lazy-load Redis expiry windows client. Returns None if Redis unavailable."""
     try:
-        from cache.redis_expiry_windows import RedisExpiryWindows
         from config import settings
+        from cache.redis_expiry_windows import RedisExpiryWindows
         return RedisExpiryWindows(redis_url=settings.REDIS_URL)
     except Exception as e:
         logger.debug("Redis expiry windows not available: %s", e)
         return None
 
 
+def _parse_window_entry(entry: str) -> Optional[Tuple[uuid.UUID, bool]]:
+    """
+    Parse a window list entry: plain UUID or 'failed:<uuid>'.
+    Returns (booking_id, from_failed_window) or None if invalid.
+    """
+    from_failed = entry.startswith("failed:")
+    raw = entry.split(":", 1)[1] if from_failed else entry
+    try:
+        return (uuid.UUID(raw), from_failed)
+    except ValueError:
+        return None
+
+
 class BookingReconciler:
     """
-    Every 10s: fetch all expired windows in [latest - LOOKBACK_WINDOWS, latest],
-    process each booking: if PENDING and expired, recalculate seats and set FAILED.
-    Processing a range avoids missing blocks when one run takes longer than 10s.
+    Processes expiry windows: for each window, load bookings; if PENDING and expired
+    (or from failed window), recalc seats and set booking to FAILED.
     """
 
     def __init__(self, db: Session, expiry_windows: Optional[Any] = None):
@@ -40,39 +52,40 @@ class BookingReconciler:
         self.flight_repo = FlightRepository(db)
         self.expiry_windows = expiry_windows if expiry_windows is not None else _get_expiry_windows()
 
-    def _process_booking_ids(self, booking_ids: list, window_id: int, now: datetime, result: dict) -> None:
-        """Process a list of booking IDs for one window; update result in place."""
-        for booking_id_str in booking_ids:
-            IS_FAILED = False
-            try:
-                if booking_id_str.startswith('failed:'):
-                    booking_id_str = booking_id_str.split(':')[1]
-                    IS_FAILED = True
-                booking_id = uuid.UUID(booking_id_str)
-            except ValueError:
+    def _process_booking_ids(
+        self,
+        booking_ids: list,
+        window_id: int,
+        now: datetime,
+        result: dict,
+    ) -> None:
+        """Process one window's booking IDs; update result counters in place."""
+        for entry in booking_ids:
+            parsed = _parse_window_entry(entry)
+            if not parsed:
                 result["errors"] += 1
-                logger.warning("expiry_processor invalid booking_id=%s", booking_id_str)
+                logger.warning("expiry_processor invalid booking_id=%s", entry)
                 continue
+            booking_id, from_failed_window = parsed
 
             booking = self.booking_repo.get_booking_by_id(booking_id)
             if not booking:
                 result["skipped"] += 1
-                logger.debug("expiry_processor booking not found id=%s", booking_id_str)
+                logger.debug("expiry_processor booking not found id=%s", entry)
                 continue
 
             status = getattr(booking.status, "value", booking.status)
-            if status != BookingStatus.PENDING.value and not IS_FAILED:
+            if status != BookingStatus.PENDING.value and not from_failed_window:
                 result["skipped"] += 1
                 continue
-
-            expires_at = booking.expires_at
-            if expires_at is None and not IS_FAILED:
-                result["skipped"] += 1
-                continue
-            expires_at_utc = expires_at.replace(tzinfo=timezone.utc) if expires_at.tzinfo is None else expires_at
-            if expires_at_utc > now and not IS_FAILED:
-                result["skipped"] += 1
-                continue
+            if not from_failed_window:
+                if booking.expires_at is None:
+                    result["skipped"] += 1
+                    continue
+                expires_utc = booking.expires_at.replace(tzinfo=timezone.utc) if booking.expires_at.tzinfo is None else booking.expires_at
+                if expires_utc > now:
+                    result["skipped"] += 1
+                    continue
 
             try:
                 instance_ids = {seg.flight_instance_id for seg in booking.segments}
@@ -82,13 +95,11 @@ class BookingReconciler:
                 result["processed"] += 1
                 logger.info(
                     "expiry_processor failed booking_id=%s window_id=%s instances=%s",
-                    booking_id_str,
-                    window_id,
-                    len(instance_ids),
+                    booking_id, window_id, len(instance_ids),
                 )
             except Exception as e:
                 result["errors"] += 1
-                logger.exception("expiry_processor error booking_id=%s: %s", booking_id_str, e)
+                logger.exception("expiry_processor error booking_id=%s: %s", booking_id, e)
 
     def run_once(self) -> dict:
         """

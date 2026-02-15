@@ -37,6 +37,8 @@ class PSPClient:
 
     async def fetch_status(self, payment_reference: str) -> PSPStatusResult:
         await asyncio.sleep(random.randint(1, 10))
+        if payment_reference in self.cancelled_payments:
+            return PSPStatusResult(status="FAILED")
         return PSPStatusResult(status=random.choice(["CONFIRMED", "FAILED"]))
     
     async def cancel_payment(self, payment_reference: str) -> bool:

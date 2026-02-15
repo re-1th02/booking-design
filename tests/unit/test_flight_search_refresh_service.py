@@ -161,7 +161,7 @@ class TestFlightSearchRefreshServiceRefreshBatch:
             return_value=mock_repo,
         ):
             service = FlightSearchRefreshService(mock_db, route_cache=mock_route_cache)
-            results = service._refresh_batch([search_spec])
+            results = service._refresh_batch([search_spec], mock_repo)
 
         assert results == [True]
         mock_route_cache.set_route_search.assert_called()
@@ -177,6 +177,6 @@ class TestFlightSearchRefreshServiceRefreshBatch:
             return_value=mock_repo,
         ):
             service = FlightSearchRefreshService(mock_db, route_cache=mock_route_cache)
-            results = service._refresh_batch([search_spec])
+            results = service._refresh_batch([search_spec], mock_repo)
 
         assert results == [False]
