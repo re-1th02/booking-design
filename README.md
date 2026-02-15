@@ -24,23 +24,30 @@ A production-ready flight booking system API built with FastAPI and PostgreSQL.
 ```
 cred/
 ├── alembic/                # Alembic migrations
-├── alembic.ini             # Alembic config
 ├── api/                    # API routes and dependencies
-│   ├── routes/             # Route handlers
-│   └── dependencies.py     # Auth, DB dependencies
+│   ├── routes/             # Route handlers (auth, user, flight, booking, admin, payment)
+│   └── dependencies.py     # Auth (JWT), DB, route cache dependencies
+├── cache/                  # Redis (route cache, expiry windows)
 ├── config.py               # Application configuration
-├── database/               # Database setup (connection/session)
-│   ├── connection.py       # DB connection and session
-│   └── (schema managed by Alembic)
+├── controllers/            # API handlers (delegate to services)
+├── database/               # DB connection and session
+├── gateways/               # External services (PSP client)
 ├── models/                 # SQLAlchemy models
+├── primitives/             # Shared enums (status, etc.)
 ├── repositories/           # Data access layer
-├── schemas/                # Pydantic schemas
+├── schemas/                # Pydantic request/response schemas
 ├── services/               # Business logic
-├── utils/                  # Utilities (errors, validators)
-├── main.py                 # FastAPI application
-├── Pipfile                 # Pipenv dependencies
-├── Pipfile.lock            # Locked versions
-└── requirements.txt       # pip fallback
+├── utils/                  # Utilities (errors, validators, JWT)
+├── main.py                 # FastAPI application entry
+├── run.py                  # Run via uvicorn (with LOG_LEVEL)
+├── run_cache_refresh.py    # Cache-refresh worker
+├── run_expiry_processor.py # Expiry-processor worker
+├── run_payment_checker.py  # Payment-checker worker
+├── scripts/                # Load-test runner, etc.
+├── tests/                  # Unit, e2e, platform tests
+├── docs/                   # Design, diagrams, API examples
+├── Pipfile / requirements.txt
+└── docker-compose.yml      # App + DB + Redis + workers
 ```
 
 ## Setup
@@ -85,7 +92,8 @@ alembic upgrade head
 **4. Run application**
 
 ```bash
-python main.py
+python run.py
+# or: python main.py
 # or: uvicorn main:app --reload
 ```
 
@@ -232,39 +240,29 @@ Optimized indexes for:
 ## Performance Considerations
 
 - **Search**: Recursive CTE for multi-hop routes (bounded depth)
-- **Caching**: Redis for popular search results (to be implemented)
+- **Caching**: Redis route cache for search results (versioned keys, TTL); invalidation on flight ingest; optional cache-refresh worker
 - **Connection pooling**: SQLAlchemy pool (size: 10, max_overflow: 20)
 - **Indexes**: Composite indexes for common query patterns
+
+## Documentation
+
+- **[docs/DESIGN.md](docs/DESIGN.md)** — High-level design, scope, components, API summary
+- **[docs/DIAGRAMS.md](docs/DIAGRAMS.md)** — Mermaid diagrams (architecture, flows, ER, sequences)
+- **[docs/API_REQUESTS.md](docs/API_REQUESTS.md)** — Curl examples for all endpoints
 
 ## Development Notes
 
 ### Authentication
 
-Currently uses simplified token-based auth (user_id in Bearer token). In production:
-- Implement JWT tokens
-- Add proper user authentication endpoints
-- Implement password hashing (bcrypt)
+JWT-based auth: login/register return access tokens; use `Authorization: Bearer <token>` for protected routes. For production: consider refresh tokens, stricter expiry, and rate limiting.
 
 ### Route Caching
 
-The booking endpoint currently has a placeholder for route data. In production:
-- Cache search results with Redis
-- Use route_id to retrieve cached route data
-- Implement cache invalidation on flight updates
+Redis caches search results by origin/destination/date; flight ingest invalidates affected keys. Admin endpoints support cache refresh (explicit or prioritized from invalidated/hot-stale specs).
 
 ### Payment Gateway
 
-Payment integration is stubbed. In production:
-- Integrate with payment gateway (Razorpay, Stripe, etc.)
-- Implement webhook handlers for payment status updates
-- Add idempotency checks
-
-## Testing
-
-```bash
-# Run tests (when implemented)
-pytest tests/
-```
+PSP integration is optional: set `PSP_STATUS_URL` (and `PSP_API_KEY`) for real status checks; otherwise stub returns PENDING. Add webhooks and idempotency for production.
 
 ## Production Deployment
 

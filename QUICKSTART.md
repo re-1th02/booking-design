@@ -56,10 +56,7 @@ alembic upgrade head
 python run.py
 ```
 
-Or:
-```bash
-uvicorn main:app --reload
-```
+Or: `python main.py` or `uvicorn main:app --reload`
 
 ### 6. Run with Docker
 
@@ -145,38 +142,33 @@ Once the server is running, visit:
 
 ```
 cred/
-├── api/                    # API routes
-│   ├── routes/
-│   │   ├── flight.py      # Flight search endpoint
-│   │   ├── booking.py     # Booking endpoints
-│   │   └── admin.py       # Admin endpoints
-│   └── dependencies.py    # Auth dependencies
+├── api/routes/             # auth, user, flight, booking, admin, payment
+├── cache/                  # Redis route cache, expiry windows
+├── controllers/            # API handlers
+├── database/               # DB connection
+├── gateways/               # PSP client
 ├── models/                 # SQLAlchemy models
-├── repositories/          # Data access layer
-├── services/              # Business logic
-├── schemas/               # Pydantic schemas
-├── database/              # DB setup & migrations
-├── utils/                 # Utilities
-├── main.py                # FastAPI app
-├── config.py              # Configuration
-└── requirements.txt       # Dependencies
+├── repositories/           # Data access
+├── services/               # Business logic
+├── schemas/                # Pydantic schemas
+├── main.py, run.py         # App entry (run.py uses config LOG_LEVEL)
+├── run_*.py                # Workers: cache-refresh, expiry-processor, payment-checker
+├── docs/                   # DESIGN.md, DIAGRAMS.md, API_REQUESTS.md
+└── config.py, requirements.txt
 ```
 
 ## Key Features
 
-✅ Flight search (direct + indirect up to 3 hops)  
+✅ Flight search (direct + indirect, Redis route cache)  
 ✅ Atomic booking with inventory locking  
-✅ Payment tracking  
-✅ Admin flight ingestion  
-✅ Error handling & validation  
-✅ Database migrations  
+✅ JWT auth (login/register)  
+✅ Payment tracking + payment-checker worker  
+✅ Expiry processor + cache-refresh workers  
+✅ Admin: flight ingest, payment check, cache refresh  
 ✅ API documentation (Swagger/ReDoc)  
 
 ## Next Steps
 
-1. **Authentication**: Implement proper JWT authentication
-2. **Caching**: Add Redis caching for search results
-3. **Payment Gateway**: Integrate real payment gateway
-4. **Testing**: Add unit and integration tests
-5. **Monitoring**: Add logging and metrics
-6. **Deployment**: Configure for production deployment
+1. See **[docs/DESIGN.md](docs/DESIGN.md)** and **[docs/API_REQUESTS.md](docs/API_REQUESTS.md)** for design and curl examples.
+2. Run tests: `pytest tests/ -v`
+3. Production: set `ENVIRONMENT=production`, strong `SECRET_KEY`/`ADMIN_TOKEN`, CORS, and monitoring.
